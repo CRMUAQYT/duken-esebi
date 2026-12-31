@@ -271,7 +271,7 @@ const L = {
   best:["Ең көп сатылғандар","Самые продаваемые"], byQty:["Саны","Кол-во"], noSales:["Бұл кезеңде сатылым болмаған","За этот период продаж не было"],
   lowT:["Аз қалған тауарлар","Заканчиваются"], lowNone:["Бәрі жеткілікті","Всего достаточно"], deadT:["Мүлде сатылмағандар","Не продавались"], deadNone:["Бәрінен сатылған","Продавалось всё"], cmpT:["Дүкендер","Магазины"],
   more2:["Тағы {0}","Ещё {0}"],
-  login:["Кіру","Войти"], signup:["Тіркелу","Зарегистрироваться"], email:["Логин","Логин"], pass:["Құпиясөз","Пароль"], haveNo:["Бірінші рет: тіркелу","Первый раз: регистрация"], have:["Тіркелгенмін, кіру","Уже есть логин, войти"],
+  login:["Кіру","Войти"], email:["Логин","Логин"], pass:["Құпиясөз","Пароль"], newLogin:["Кірген логинің: {0}. Бұрынғы дүкендерің көрінбесе, логин қате жазылған, шығып қайта кір.","Ваш логин: {0}. Если прежних магазинов не видно, логин введён с ошибкой: выйдите и войдите снова."],
   loading:["Жүктелуде","Загрузка"],
   eName:["Атын жаз","Введите название"], eQty:["Санын дұрыс жаз","Введите правильное количество"], ePrice:["Бағасын дұрыс жаз","Введите правильную цену"], eDup:["Мұндай тауар бар","Такой товар уже есть"], eInt:["Данамен сатылатын тауардың саны бүтін болуы керек","Для штучного товара нужно целое число"],
   eStock:["«{0}» жетпейді, қалғаны: {1}","Не хватает «{0}», осталось: {1}"], eNet:["Интернет жоқ. Қосылған соң қайта бас.","Нет интернета. Повторите, когда появится связь."], ePerm:["Firestore рұқсат бермеді. firestore.rules файлын Firebase-ке қой.","Firestore отказал в доступе. Разместите firestore.rules в Firebase."],
@@ -422,7 +422,7 @@ function CloudDB(F,fs,user){
 /* ---------- күй ---------- */
 let db=null, auth=null, A=null, ready=false;
 let S={stores:[],products:[]};
-const ui={view:"sell",store:mem.get("duken.store"),q:"",cart:{},cartOpen:false,buy:[],histDay:dkey(new Date()),per:"month",at:new Date(),all:false,rank:"qty",signup:false};
+const ui={view:"sell",store:mem.get("duken.store"),q:"",cart:{},cartOpen:false,buy:[],histDay:dkey(new Date()),per:"month",at:new Date(),all:false,rank:"qty"};
 const blankRow=()=>({k:uid(),name:"",qty:"",cost:"",price:""});
 ui.buy=[blankRow()];
 const stores=()=>S.stores.filter(s=>!s.archived).sort((a,b)=>a.createdAt-b.createdAt);
@@ -458,7 +458,7 @@ function render(){
   <div class="shell">
     ${st.length?`<nav>${["sell","goods","buy","hist","stats"].map(v=>`<button data-a="view" data-v="${v}" ${ui.view===v?'aria-current="page"':""}>${t(v)}</button>`).join("")}</nav>
     <main id="main"></main>`:
-    `<main class="panel empty" style="grid-column:1/-1"><h2>${t("firstTitle")}</h2><p class="muted">${t("firstText")}</p><button class="btn main" data-a="addStore">${t("addBtn")}</button>${db.local?`<button class="btn" data-a="demo">${t("demo")}</button>`:""}</main>`}
+    `<main class="panel empty" style="grid-column:1/-1"><h2>${t("firstTitle")}</h2><p class="muted">${t("firstText")}</p>${auth&&auth.currentUser?`<p class="muted" style="margin-top:8px">${esc(t("newLogin",auth.currentUser.email.split("@")[0]))}</p>`:""}<button class="btn main" data-a="addStore">${t("addBtn")}</button>${db.local?`<button class="btn" data-a="demo">${t("demo")}</button>`:""}</main>`}
   </div>`;
   if(st.length) ({sell:vSell,goods:vGoods,buy:vBuy,hist:vHist,stats:vStats})[ui.view]();
 }
@@ -688,8 +688,7 @@ const act={
   per(b){ui.per=b.dataset.p;if(ui.at>new Date())ui.at=new Date();vStats()}, shift(b){ui.at=shift(ui.per,ui.at,+b.dataset.n);if(ui.at>new Date())ui.at=new Date();vStats()},
   rank(b){ui.rank=b.dataset.k;b.parentNode.querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed",x===b));drawRank()},
   demo(){db.replace(sample());ui.view="stats";render()},
-  wipe(){ask(t("clearQ"),t("clearDemo"),async()=>{db.replace({stores:{},products:{},ops:{},days:{}});ui.cart={};render()})},
-  toSignup(){ui.signup=!ui.signup;loginView()}
+  wipe(){ask(t("clearQ"),t("clearDemo"),async()=>{db.replace({stores:{},products:{},ops:{},days:{}});ui.cart={};render()})}
 };
 document.addEventListener("click",e=>{const b=e.target.closest("[data-a]");if(b&&!b.disabled)act[b.dataset.a](b)});
 document.addEventListener("input",e=>{const x=e.target,d=x.dataset;
@@ -738,11 +737,20 @@ function sample(){
 /* ---------- кіру ---------- */
 // Firebase email мен 6+ таңба сұрайды, сондықтан қысқа логин мен құпиясөзді соған сай толықтырамыз
 function creds(l,p){l=l.trim().toLowerCase();return l.includes("@")?[l,p]:[l+"@duken-esebi.local",p+"-duken"]}
+// Логин бұрын болмаса, бірінші кіргенде аккаунт өзі ашылады
+async function enter(l,p){
+  const [m,k]=creds(l,p);
+  try{await A.signInWithEmailAndPassword(auth,m,k)}
+  catch(e){
+    if(!["auth/invalid-credential","auth/user-not-found","auth/wrong-password"].includes(e.code)) throw e;
+    try{await A.createUserWithEmailAndPassword(auth,m,k)}
+    catch(x){throw ["auth/email-already-in-use","auth/admin-restricted-operation"].includes(x.code)?new AppErr(t("eAuth")):x}
+  }
+}
 function loginView(){
-  document.documentElement.lang=lang?"ru":"kk"; const u=ui.signup;
-  app.innerHTML=`<div class="login"><form id="lf"><h1>${t("title")}</h1><label>${t("email")}<input id="em" autocomplete="username" autocapitalize="none" spellcheck="false" required></label><label>${t("pass")}<input id="pw" type="password" autocomplete="${u?"new-password":"current-password"}" required minlength="3"></label><button class="btn main wide">${u?t("signup"):t("login")}</button></form>
-  <div class="foot"><button class="link" data-a="toSignup">${u?t("have"):t("haveNo")}</button><button class="link" data-a="lang">${t("other")}</button></div></div>`;
-  $("#lf").onsubmit=e=>{e.preventDefault();const [m,p]=creds($("#em").value,$("#pw").value);run(()=>u?A.createUserWithEmailAndPassword(auth,m,p):A.signInWithEmailAndPassword(auth,m,p),e.target.querySelector(".btn"))};
+  document.documentElement.lang=lang?"ru":"kk";
+  app.innerHTML=`<div class="login"><form id="lf"><h1>${t("title")}</h1><label>${t("email")}<input id="em" autocomplete="username" autocapitalize="none" spellcheck="false" required></label><label>${t("pass")}<input id="pw" type="password" autocomplete="current-password" required minlength="3"></label><button class="btn main wide">${t("login")}</button></form></div>`;
+  $("#lf").onsubmit=e=>{e.preventDefault();run(()=>enter($("#em").value,$("#pw").value),e.target.querySelector(".btn"))};
 }
 async function start(){
   const cfg=window.FIREBASE_CONFIG;
