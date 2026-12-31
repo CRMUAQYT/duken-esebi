@@ -271,11 +271,11 @@ const L = {
   best:["Ең көп сатылғандар","Самые продаваемые"], byQty:["Саны","Кол-во"], noSales:["Бұл кезеңде сатылым болмаған","За этот период продаж не было"],
   lowT:["Аз қалған тауарлар","Заканчиваются"], lowNone:["Бәрі жеткілікті","Всего достаточно"], deadT:["Мүлде сатылмағандар","Не продавались"], deadNone:["Бәрінен сатылған","Продавалось всё"], cmpT:["Дүкендер","Магазины"],
   more2:["Тағы {0}","Ещё {0}"],
-  login:["Кіру","Войти"], signup:["Тіркелу","Зарегистрироваться"], email:["Email","Email"], pass:["Құпиясөз","Пароль"], haveNo:["Аккаунт ашу","Создать аккаунт"], have:["Аккаунтым бар","У меня есть аккаунт"], forgot:["Құпиясөзді ұмыттым","Забыл пароль"], sent:["Сілтеме поштаға кетті","Ссылка отправлена на почту"],
+  login:["Кіру","Войти"], signup:["Тіркелу","Зарегистрироваться"], email:["Логин","Логин"], pass:["Құпиясөз","Пароль"], haveNo:["Бірінші рет: тіркелу","Первый раз: регистрация"], have:["Тіркелгенмін, кіру","Уже есть логин, войти"],
   loading:["Жүктелуде","Загрузка"],
   eName:["Атын жаз","Введите название"], eQty:["Санын дұрыс жаз","Введите правильное количество"], ePrice:["Бағасын дұрыс жаз","Введите правильную цену"], eDup:["Мұндай тауар бар","Такой товар уже есть"], eInt:["Данамен сатылатын тауардың саны бүтін болуы керек","Для штучного товара нужно целое число"],
   eStock:["«{0}» жетпейді, қалғаны: {1}","Не хватает «{0}», осталось: {1}"], eNet:["Интернет жоқ. Қосылған соң қайта бас.","Нет интернета. Повторите, когда появится связь."], ePerm:["Firestore рұқсат бермеді. firestore.rules файлын Firebase-ке қой.","Firestore отказал в доступе. Разместите firestore.rules в Firebase."],
-  eAuth:["Email не құпиясөз қате","Неверный email или пароль"], eUsed:["Бұл email тіркелген","Этот email уже зарегистрирован"], eWeak:["Құпиясөз кемі 6 таңба болсын","Пароль не короче 6 символов"], eMail:["Email дұрыс емес","Неверный email"], eEnable:["Firebase-те Email/Password кіруін қос","Включите вход Email/Password в Firebase"], eAny:["Болмады: {0}","Не получилось: {0}"], eEmpty:["Кемі бір тауар жаз","Добавьте хотя бы один товар"], eGone:["Бұл жазба бұрын қайтарылған","Запись уже отменена"],
+  eAuth:["Логин не құпиясөз қате","Неверный логин или пароль"], eUsed:["Бұл логин бос емес. Өзіңдікі болса, төмендегі «кіруді» бас","Логин занят. Если он ваш, нажмите «войти» ниже"], eWeak:["Құпиясөз кемі 3 таңба болсын","Пароль не короче 3 символов"], eMail:["Логинде тек латын әрпі мен сан болсын","В логине только латинские буквы и цифры"], eEnable:["Firebase-те Email/Password кіруін қос","Включите вход Email/Password в Firebase"], eAny:["Болмады: {0}","Не получилось: {0}"], eEmpty:["Кемі бір тауар жаз","Добавьте хотя бы один товар"], eGone:["Бұл жазба бұрын қайтарылған","Запись уже отменена"],
   saved:["Сақталды","Сохранено"], deleted:["Өшірілді","Удалено"]
 };
 const UNITS={pcs:["дана","шт"],kg:["кг","кг"],l:["л","л"],m:["м","м"],pack:["қорап","уп"]};
@@ -689,8 +689,7 @@ const act={
   rank(b){ui.rank=b.dataset.k;b.parentNode.querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed",x===b));drawRank()},
   demo(){db.replace(sample());ui.view="stats";render()},
   wipe(){ask(t("clearQ"),t("clearDemo"),async()=>{db.replace({stores:{},products:{},ops:{},days:{}});ui.cart={};render()})},
-  toSignup(){ui.signup=!ui.signup;loginView()},
-  forgot(){const e=$("#em").value.trim();run(async()=>{await A.sendPasswordResetEmail(auth,e);toast(t("sent"))})}
+  toSignup(){ui.signup=!ui.signup;loginView()}
 };
 document.addEventListener("click",e=>{const b=e.target.closest("[data-a]");if(b&&!b.disabled)act[b.dataset.a](b)});
 document.addEventListener("input",e=>{const x=e.target,d=x.dataset;
@@ -737,11 +736,13 @@ function sample(){
 }
 
 /* ---------- кіру ---------- */
+// Firebase email мен 6+ таңба сұрайды, сондықтан қысқа логин мен құпиясөзді соған сай толықтырамыз
+function creds(l,p){l=l.trim().toLowerCase();return l.includes("@")?[l,p]:[l+"@duken-esebi.local",p+"-duken"]}
 function loginView(){
   document.documentElement.lang=lang?"ru":"kk"; const u=ui.signup;
-  app.innerHTML=`<div class="login"><form id="lf"><h1>${t("title")}</h1><label>${t("email")}<input id="em" type="email" autocomplete="username" required></label><label>${t("pass")}<input id="pw" type="password" autocomplete="${u?"new-password":"current-password"}" required minlength="6"></label><button class="btn main wide">${u?t("signup"):t("login")}</button></form>
-  <div class="foot"><button class="link" data-a="toSignup">${u?t("have"):t("haveNo")}</button>${u?"":`<button class="link" data-a="forgot">${t("forgot")}</button>`}<button class="link" data-a="lang">${t("other")}</button></div></div>`;
-  $("#lf").onsubmit=e=>{e.preventDefault();const m=$("#em").value.trim(),p=$("#pw").value;run(()=>u?A.createUserWithEmailAndPassword(auth,m,p):A.signInWithEmailAndPassword(auth,m,p),e.target.querySelector(".btn"))};
+  app.innerHTML=`<div class="login"><form id="lf"><h1>${t("title")}</h1><label>${t("email")}<input id="em" autocomplete="username" autocapitalize="none" spellcheck="false" required></label><label>${t("pass")}<input id="pw" type="password" autocomplete="${u?"new-password":"current-password"}" required minlength="3"></label><button class="btn main wide">${u?t("signup"):t("login")}</button></form>
+  <div class="foot"><button class="link" data-a="toSignup">${u?t("have"):t("haveNo")}</button><button class="link" data-a="lang">${t("other")}</button></div></div>`;
+  $("#lf").onsubmit=e=>{e.preventDefault();const [m,p]=creds($("#em").value,$("#pw").value);run(()=>u?A.createUserWithEmailAndPassword(auth,m,p):A.signInWithEmailAndPassword(auth,m,p),e.target.querySelector(".btn"))};
 }
 async function start(){
   const cfg=window.FIREBASE_CONFIG;
